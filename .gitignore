@@ -1,0 +1,76 @@
+# Environment files
+.env
+.env.local
+.env.production
+
+# Docker related
+docker-compose.override.yml
+
+# Data directories
+data/
+open-webui-local/
+bifrost-data/
+letsencrypt/
+traefik-data/
+
+# HuggingFace cache (if stored locally)
+.cache/
+cache/
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Backup files
+*.backup
+*.bak
+*~
+
+# IDE/Editor files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+env/
+
+# Node.js
+node_modules/
+npm-debug.log*
+
+# SSL certificates (generated)
+*.pem
+*.crt
+*.key
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Compressed files
+*.zip
+*.tar.gz
+*.rar
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db

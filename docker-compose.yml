@@ -1,0 +1,172 @@
+services:
+  traefik:
+    image: traefik:v2.10
+    container_name: traefik
+    restart: unless-stopped
+    command:
+      - "--log.level=DEBUG"
+      - "--api=true"
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedbydefault=false"
+      - "--providers.docker.network=traefik-net"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge=true"
+      - "--certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web"
+      - "--certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}"
+      - "--certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json"
+      - "--entrypoints.web.http.redirections.entrypoint.to=websecure"
+      - "--entrypoints.web.http.redirections.entrypoint.scheme=https"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "127.0.0.1:8080:8080"
+    networks:
+      - traefik-net
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./letsencrypt:/letsencrypt
+    env_file:
+      - .env
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: openwebui
+    hostname: openwebui
+    networks:
+      - traefik-net
+      - ollama-net
+    restart: unless-stopped
+    volumes:
+      - ./open-webui-local:/app/backend/data
+    depends_on:
+      - qwen
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=traefik-net"
+      - "traefik.http.routers.openwebui.rule=Host(`${WEBUI_DOMAIN}`)"
+      - "traefik.http.routers.openwebui.entrypoints=websecure"
+      - "traefik.http.routers.openwebui.tls=true"
+      - "traefik.http.routers.openwebui.tls.certresolver=letsencrypt"
+      - "traefik.http.services.openwebui.loadbalancer.server.port=8080"
+    environment:
+      - OLLAMA_BASE_URLS=http://qwen:${LLM_PORT}/v1
+      - WEBUI_AUTH=${WEBUI_AUTH}
+      - WEBUI_NAME=${WEBUI_NAME}
+      - ENABLE_SIGNUP=${ENABLE_SIGNUP}
+      - WEBUI_SECRET_KEY=${WEBUI_SECRET_KEY}
+    env_file:
+      - .env
+
+  qwen:
+    image: ${LLM_IMAGE}
+    container_name: qwen
+    hostname: qwen
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: ["gpu"]
+              count: all
+    networks:
+      - ollama-net
+      - external-net
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    restart: unless-stopped
+    ports:
+      - "${LLM_PORT}:${LLM_PORT}"
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN}
+      - VLLM_NO_USAGE_STATS=${VLLM_NO_USAGE_STATS}
+      - DO_NOT_TRACK=${DO_NOT_TRACK}
+    command:
+      - "--model"
+      - "${LLM_MODEL}"
+      - "--served-model-name"
+      - "${LLM_SERVED_MODEL_NAME}"
+      - "--swap-space"
+      - "${LLM_SWAP_SPACE}"
+      - "--max-num-seqs"
+      - "${LLM_MAX_NUM_SEQS}"
+      - "--max-model-len"
+      - "${LLM_MAX_MODEL_LEN}"
+      - "--max-seq-len-to-capture"
+      - "${LLM_MAX_SEQ_LEN_TO_CAPTURE}"
+      - "--tensor-parallel-size"
+      - "${LLM_TENSOR_PARALLEL_SIZE}"
+      - "--trust-remote-code"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "${LLM_PORT}"
+      - "--api-key"
+      - "${LLM_API_KEY}"
+    shm_size: '${LLM_SHM_SIZE}'
+    ipc: host
+    env_file:
+      - .env
+
+  qwenembed:
+    image: ${EMBED_IMAGE}
+    container_name: qwenembed
+    hostname: qwenembed
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              capabilities: ["gpu"]
+              count: all
+    networks:
+      - ollama-net
+      - external-net
+    volumes:
+      - ~/.cache/huggingface:/root/.cache/huggingface
+    restart: unless-stopped
+    ports:
+      - "${EMBED_PORT}:${EMBED_INTERNAL_PORT}"
+    environment:
+      - HUGGING_FACE_HUB_TOKEN=${HF_TOKEN}
+      - VLLM_NO_USAGE_STATS=${VLLM_NO_USAGE_STATS}
+      - DO_NOT_TRACK=${DO_NOT_TRACK}
+    command:
+      - "--model"
+      - "${EMBED_MODEL}"
+      - "--task"
+      - "${EMBED_TASK}"
+      - "--served-model-name"
+      - "${EMBED_SERVED_MODEL_NAME}"
+      - "--max-model-len"
+      - "${EMBED_MAX_MODEL_LEN}"
+      - "--max-seq-len-to-capture"
+      - "${EMBED_MAX_SEQ_LEN_TO_CAPTURE}"
+      - "--gpu-memory-utilization"
+      - "${EMBED_GPU_MEMORY_UTILIZATION}"
+      - "--tensor-parallel-size"
+      - "${EMBED_TENSOR_PARALLEL_SIZE}"
+      - "--trust-remote-code"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "${EMBED_INTERNAL_PORT}"
+      - "--api-key"
+      - "${EMBED_API_KEY}"
+    shm_size: '${EMBED_SHM_SIZE}'
+    ipc: host
+    env_file:
+      - .env
+
+networks:
+  traefik-net:
+    external: false
+    name: traefik-net
+  ollama-net:
+    internal: false
+    name: ollama-net
+  external-net:
+    external: false
+    name: external-net
